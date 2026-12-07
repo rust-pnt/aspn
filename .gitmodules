@@ -1,0 +1,3 @@
+[submodule "ASPN-ICD"]
+	path = ASPN-ICD
+	url = https://github.com/Open-PNT/ASPN-ICD

@@ -1,0 +1,12 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+edition = "2024"
+license = "MPL-2.0"
+repository = "https://github.com/rust-pnt/aspn"
+
+[workspace.dependencies]
+aspn = { path = "crates/types", version = "1.0.0" }
+aspn-icd = { path = "crates/icd", version = "0.1.0" }

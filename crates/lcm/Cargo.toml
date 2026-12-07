@@ -1,0 +1,20 @@
+[package]
+name = "aspn-lcm"
+version = "1.0.0"
+edition.workspace = true
+rust-version = "1.85"
+license.workspace = true
+description = "LCM encoding and decoding for ASPN 2023 messages."
+repository.workspace = true
+readme = "README.md"
+keywords = ["aspn", "lcm", "codec", "navigation", "no-std"]
+categories = ["aerospace", "no-std", "encoding"]
+# `cargo run -p aspn-gen` writes src/generated.rs, which is in .gitignore. The
+# list packs it into the published crate.
+include = ["src/**/*.rs", "LICENSE", "README.md"]
+
+[dependencies]
+aspn.workspace = true
+
+[dev-dependencies]
+proptest = "1"

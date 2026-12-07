@@ -1,0 +1,7 @@
+[tools]
+rust = { version = "1.100.1", components = "clippy,rustfmt", targets = "thumbv7em-none-eabihf" }
+"github:nextest-rs/nextest" = { version = "0.9.152", version_prefix = "cargo-nextest-" }
+
+[tasks.gen]
+run = "cargo run -p aspn-gen"
+description = "Write each crate's src/generated.rs from the ICD"

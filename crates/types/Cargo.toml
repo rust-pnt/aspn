@@ -1,0 +1,14 @@
+[package]
+name = "aspn"
+version = "1.0.0"
+edition.workspace = true
+rust-version = "1.85"
+license.workspace = true
+description = "Rust types for the ASPN 2023 navigation messages, generated from the ICD. no_std, no dependencies."
+repository.workspace = true
+readme = "README.md"
+keywords = ["aspn", "navigation", "pnt", "icd", "no-std"]
+categories = ["aerospace", "no-std", "data-structures"]
+# `cargo run -p aspn-gen` writes src/generated.rs, which is in .gitignore. The
+# list packs it into the published crate.
+include = ["src/**/*.rs", "LICENSE", "README.md"]

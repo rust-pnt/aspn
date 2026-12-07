@@ -1,0 +1,22 @@
+[package]
+name = "aspn-gen"
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.89"
+license.workspace = true
+description = "Code generator for the aspn and aspn-lcm crates."
+repository.workspace = true
+# A build tool that runs in CI before the publish. No published crate depends
+# on it.
+publish = false
+
+[dependencies]
+aspn-icd.workspace = true
+anyhow = "1"
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full", "parsing"] }
+prettyplease = "0.2"
+
+[dev-dependencies]
+aspn.workspace = true
