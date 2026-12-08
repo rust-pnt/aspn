@@ -92,6 +92,7 @@ pub fn emit(icd: &Icd, commit: &str) -> Result<TokenStream> {
         items.extend(emit_def(def, &copy, &floatless)?);
     }
     items.extend(emit_messages(icd));
+    items.extend(crate::inspect::emit(icd, &lowered)?);
     Ok(items)
 }
 
@@ -130,6 +131,14 @@ pub(crate) fn ident(name: &str) -> Ident {
 
 pub(crate) fn type_ident(icd: &str) -> Ident {
     ident(&type_name(icd))
+}
+
+pub(crate) fn enum_ident(def: &Def, field: &Field) -> Ident {
+    ident(&enum_name(def, field))
+}
+
+pub(crate) fn variant_ident(icd: &str) -> Ident {
+    ident(&variant_name(icd))
 }
 
 fn int_ty(prefix: char, bits: u8) -> TokenStream {

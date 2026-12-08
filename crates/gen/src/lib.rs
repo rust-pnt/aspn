@@ -6,6 +6,7 @@
 
 pub mod arbitrary;
 pub mod codec;
+pub mod inspect;
 pub mod lcm;
 pub mod render;
 pub mod rust;

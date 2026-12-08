@@ -15,6 +15,9 @@
 //! [`StreamId`], [`ClockId`], [`Timescale`] and [`VendorId`] come from the
 //! ICD's `docs/message_identifiers.md` and `docs/clock_identifiers.md`.
 //!
+//! With the `inspect` feature, the `inspect` module gives every field of a
+//! message with its ICD name, unit and description.
+//!
 //! The crate is `no_std` and needs `alloc`.
 //!
 //! Each major version tracks one ICD revision: [`ICD_VERSION`] at commit
@@ -35,6 +38,8 @@ mod generated {
     include!("generated.rs");
 }
 mod envelope;
+#[cfg(feature = "inspect")]
+pub mod inspect;
 mod matrix;
 mod ordinal;
 mod protocol;

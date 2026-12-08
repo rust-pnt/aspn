@@ -19,4 +19,4 @@ syn = { version = "2", features = ["full", "parsing"] }
 prettyplease = "0.2"
 
 [dev-dependencies]
-aspn.workspace = true
+aspn = { workspace = true, features = ["inspect"] }
