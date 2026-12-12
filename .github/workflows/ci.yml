@@ -53,6 +53,7 @@ jobs:
       - run: rustup toolchain install 1.85 1.89 --profile minimal
       - run: cargo +1.85 check -p aspn -p aspn-lcm
       - run: cargo +1.85 check -p aspn --features inspect
+      - run: cargo +1.85 check -p aspn --features arbitrary
       - run: cargo +1.89 check -p aspn-icd
 
   publish:

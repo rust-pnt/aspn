@@ -4,4 +4,4 @@
 # under src/ into the published crates.
 /crates/types/src/generated.rs
 /crates/lcm/src/generated.rs
-/crates/lcm/tests/support/generated.rs
+/crates/lcm/tests/support/definitions.rs

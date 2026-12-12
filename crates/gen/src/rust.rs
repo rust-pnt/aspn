@@ -93,6 +93,7 @@ pub fn emit(icd: &Icd, commit: &str) -> Result<TokenStream> {
     }
     items.extend(emit_messages(icd));
     items.extend(crate::inspect::emit(icd, &lowered)?);
+    items.extend(crate::arbitrary::emit(&lowered));
     Ok(items)
 }
 

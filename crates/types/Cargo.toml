@@ -1,10 +1,10 @@
 [package]
 name = "aspn"
-version = "1.1.0"
+version = "1.2.0"
 edition.workspace = true
 rust-version = "1.85"
 license.workspace = true
-description = "Rust types for the ASPN 2023 navigation messages, generated from the ICD. no_std, no dependencies."
+description = "Rust types for the ASPN 2023 navigation messages, generated from the ICD. no_std, no required dependencies."
 repository.workspace = true
 readme = "README.md"
 keywords = ["aspn", "navigation", "pnt", "icd", "no-std"]
@@ -20,3 +20,8 @@ all-features = true
 # `aspn::inspect`: every field of a message with its ICD name, unit and
 # description.
 inspect = []
+# `aspn::arbitrary`: `Arbitrary` for every type, for fuzzing and property tests.
+arbitrary = ["dep:arbitrary"]
+
+[dependencies]
+arbitrary = { version = "1.4", optional = true }

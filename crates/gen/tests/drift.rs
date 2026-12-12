@@ -26,7 +26,7 @@ fn two_runs_give_the_same_source() {
     let emitters: [(&str, Emit); 3] = [
         ("aspn", |icd| rust::emit(icd, REVISION)),
         ("aspn-lcm", codec::emit),
-        ("aspn-lcm tests", arbitrary::emit),
+        ("aspn-lcm tests", |icd| Ok(arbitrary::emit_listing(icd))),
     ];
 
     for (name, emit) in emitters {

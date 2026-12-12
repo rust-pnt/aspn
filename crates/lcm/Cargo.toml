@@ -17,4 +17,6 @@ include = ["src/**/*.rs", "LICENSE", "README.md"]
 aspn.workspace = true
 
 [dev-dependencies]
+aspn = { path = "../types", version = "1.2.0", features = ["arbitrary"] }
+arbitrary = "1.4"
 proptest = "1"

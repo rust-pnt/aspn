@@ -1,13 +1,12 @@
-//! The value generators for the codec's property tests.
+//! The `aspn::arbitrary` implementations, from the ICD model.
 //!
-//! Each definition gets an `Arbitrary` implementation over the `Source` in
-//! `crates/lcm/tests/support`. A source in its consistent mode gives a value
-//! that keeps every ICD rule, so it encodes. In the other mode each array has
-//! a length of its own and no rule is applied, so most values do not.
+//! Each type gets `Generate`, which takes a mode, and `Arbitrary`, which is
+//! `Generate` in the valid mode. In the valid mode the plain fields keep the
+//! ICD rules and the arrays of one count have one length. In the unchecked
+//! mode each array has a length of its own and no rule is applied.
 
-use anyhow::Result;
 use aspn_icd::lowering::{
-    self, Elem, Kind, Lowered, Shape, enum_name, module_name, row_name, variant_name,
+    Elem, Extent, Kind, Lowered, Shape, enum_name, module_name, row_name, variant_name,
 };
 use aspn_icd::model::{Category, Def, Icd};
 use aspn_icd::rules::{self, Rule};
@@ -16,22 +15,33 @@ use quote::{format_ident, quote};
 
 use crate::rust::{field_ty, ident, type_ident};
 
-/// The longest array a source gives.
-const MAX_LEN: usize = 4;
-
-pub fn emit(icd: &Icd) -> Result<TokenStream> {
-    let mut items = quote! {
-        use aspn::*;
-
-        use super::{Arbitrary, Source};
-    };
-
-    for def in icd.defs() {
-        let lowered = lowering::lower(def)?;
-        items.extend(emit_enums(&lowered));
-        items.extend(emit_def(&lowered));
+/// The items for every definition, for inside the module of the types.
+pub fn emit(lowered: &[Lowered<'_>]) -> TokenStream {
+    let mut items = TokenStream::new();
+    for def in lowered {
+        items.extend(emit_enums(def));
+        items.extend(emit_def(def));
     }
+    // A repair is one `if` for each rule, nested in the mode check, and it
+    // casts each integer to `i64`.
+    quote! {
+        #[cfg(feature = "arbitrary")]
+        #[allow(clippy::collapsible_if, clippy::unnecessary_cast)]
+        const _: () = {
+            use ::arbitrary::{Arbitrary, Result, Unstructured};
 
+            use crate::arbitrary::{
+                Generate, Mode, boxed, len, matrix, order, present_array, present_matrix,
+            };
+
+            #items
+        };
+    }
+}
+
+/// The `for_each_definition!` and `for_each_message!` macros for the tests of
+/// `aspn-lcm`.
+pub fn emit_listing(icd: &Icd) -> TokenStream {
     let listing = |category: fn(Category) -> bool| {
         let entries = icd
             .defs()
@@ -46,7 +56,7 @@ pub fn emit(icd: &Icd) -> Result<TokenStream> {
     };
     let all = listing(|_| true);
     let messages = listing(|c| c != Category::Type);
-    items.extend(quote! {
+    quote! {
         /// Call `$m!(Type, module_name)` for every ICD definition.
         #[allow(unused_macros)]
         macro_rules! for_each_definition {
@@ -58,8 +68,27 @@ pub fn emit(icd: &Icd) -> Result<TokenStream> {
         macro_rules! for_each_message {
             ($m:ident) => { #messages };
         }
-    });
-    Ok(items)
+    }
+}
+
+/// `Generate` and `Arbitrary` for `name`, around a body that reads `u` and
+/// `mode`.
+fn impls(name: &Ident, body: TokenStream) -> TokenStream {
+    quote! {
+        impl Generate for #name {
+            #[allow(non_snake_case, unused_mut, unused_variables)]
+            fn generate(u: &mut Unstructured<'_>, mode: Mode) -> Result<Self> {
+                let valid = mode == Mode::Valid;
+                #body
+            }
+        }
+
+        impl<'a> Arbitrary<'a> for #name {
+            fn arbitrary(u: &mut Unstructured<'a>) -> Result<Self> {
+                Self::generate(u, Mode::Valid)
+            }
+        }
+    }
 }
 
 fn emit_enums(lowered: &Lowered<'_>) -> TokenStream {
@@ -71,14 +100,13 @@ fn emit_enums(lowered: &Lowered<'_>) -> TokenStream {
         } = &f.kind
         {
             let name = ident(&enum_name(lowered.def, f.field));
-            items.extend(quote! {
-                impl Arbitrary for #name {
-                    fn arbitrary(src: &mut Source<'_>) -> Self {
-                        let ordinal = u16::from(src.byte()) % Self::RESERVED;
-                        Self::from_ordinal(ordinal as u8).expect("an ordinal the ICD reserves")
-                    }
-                }
-            });
+            items.extend(impls(
+                &name,
+                quote! {
+                    let ordinal = u.int_in_range(0..=Self::RESERVED - 1)?;
+                    Ok(Self::from_ordinal(ordinal as u8).expect("an ordinal the ICD reserves"))
+                },
+            ));
         }
     }
     items
@@ -88,14 +116,18 @@ fn len_ident(count: &str) -> Ident {
     format_ident!("{}_len", count)
 }
 
+/// The largest value of the count's ICD type.
+fn extent_max(extent: &Extent<'_>) -> Literal {
+    Literal::u64_unsuffixed(u64::MAX >> (64 - u32::from(extent.bits)))
+}
+
 fn emit_def(lowered: &Lowered<'_>) -> TokenStream {
     let def = lowered.def;
     let name = type_ident(&def.name);
     let rules = rules::rules(def);
-    let max_len = Literal::usize_unsuffixed(MAX_LEN);
 
     // The fields with no count: every scalar and fixed array. A kept count
-    // gets a value here too, and the consistent mode replaces it below.
+    // gets a value here too, and the valid mode replaces it below.
     let mut plain = TokenStream::new();
     for f in &lowered.fields {
         if matches!(
@@ -111,7 +143,7 @@ fn emit_def(lowered: &Lowered<'_>) -> TokenStream {
         let id = ident(f.name());
         let ty = field_ty(def, f);
         plain.extend(quote! {
-            let mut #id: #ty = Arbitrary::arbitrary(src);
+            let mut #id: #ty = Generate::generate(u, mode)?;
         });
     }
 
@@ -121,21 +153,30 @@ fn emit_def(lowered: &Lowered<'_>) -> TokenStream {
     }
     if !repairs.is_empty() {
         repairs = quote! {
-            if src.consistent {
+            if valid {
                 #repairs
             }
         };
     }
 
+    // A count gets one length, and each array it controls takes it in the
+    // valid mode. A count of a matrix is an order.
     let mut lengths = TokenStream::new();
+    let mut maxima = std::collections::BTreeMap::new();
     for f in &lowered.fields {
         let Kind::Extent(extent) = &f.kind else {
             continue;
         };
+        let max = extent_max(extent);
+        let squares = lowered.fields.iter().any(
+            |g| matches!(&g.kind, Kind::Value { shape: Shape::DynSquare(c), .. } if *c == f.name()),
+        );
+        let pick = if squares { quote!(order) } else { quote!(len) };
+        maxima.insert(f.name(), (max.clone(), pick.clone()));
         let len = len_ident(f.name());
-        let any = quote!(src.len(#max_len));
-        let value = match consistent_len(def, f.name(), &rules) {
-            Some(consistent) => quote!(if src.consistent { #consistent } else { #any }),
+        let any = quote!(#pick(u, #max)?);
+        let value = match valid_len(def, f.name(), &rules, &any) {
+            Some(valid) => quote!(if valid { #valid } else { #any }),
             None => any,
         };
         lengths.extend(quote! {
@@ -144,7 +185,7 @@ fn emit_def(lowered: &Lowered<'_>) -> TokenStream {
         if extent.kept {
             let id = ident(f.name());
             lengths.extend(quote! {
-                if src.consistent {
+                if valid {
                     #id = #len as _;
                 }
             });
@@ -164,30 +205,36 @@ fn emit_def(lowered: &Lowered<'_>) -> TokenStream {
             if rows.members[0] == f.name() {
                 let id = ident(rows.field);
                 let count_len = len_ident(rows.count);
+                let (max, pick) = &maxima[rows.count];
                 arrays.extend(quote! {
                     let mut #id = {
-                        let len = if src.consistent { #count_len } else { src.len(#max_len) };
-                        src.boxed(len)
+                        let len = if valid { #count_len } else { #pick(u, #max)? };
+                        boxed(u, len, mode)?
                     };
                 });
             }
             continue;
         }
-        let (count, build) = match shape {
-            Shape::Dyn(count) => (count, quote!(src.boxed(len))),
-            Shape::DynSquare(count) => (count, quote!(src.matrix(len))),
+        let (count, build, keep) = match shape {
+            Shape::Dyn(count) => (count, quote!(boxed(u, len, mode)?), quote!(present_array)),
+            Shape::DynSquare(count) => {
+                (count, quote!(matrix(u, len, mode)?), quote!(present_matrix))
+            }
             _ => continue,
         };
         let id = ident(f.name());
         let count_len = len_ident(count);
+        let (max, pick) = &maxima[count];
         let value = if *optional {
-            quote!(src.present(len).then(|| #build))
+            quote! {
+                if u.arbitrary::<bool>()? { #keep(#build, mode) } else { None }
+            }
         } else {
             build
         };
         arrays.extend(quote! {
             let mut #id = {
-                let len = if src.consistent { #count_len } else { src.len(#max_len) };
+                let len = if valid { #count_len } else { #pick(u, #max)? };
                 #value
             };
         });
@@ -198,7 +245,7 @@ fn emit_def(lowered: &Lowered<'_>) -> TokenStream {
         if let Rule::Requires { field, needs } = rule {
             let (field, needs) = (ident(field), ident(needs));
             pairs.extend(quote! {
-                if src.consistent && #needs.is_none() {
+                if valid && #needs.is_none() {
                     #field = None;
                 }
             });
@@ -209,28 +256,27 @@ fn emit_def(lowered: &Lowered<'_>) -> TokenStream {
     let row_impls = lowered.rows.iter().map(|rows| {
         let ty = ident(&row_name(def, rows));
         let columns = rows.members.iter().map(|m| ident(m));
-        quote! {
-            impl Arbitrary for #ty {
-                fn arbitrary(src: &mut Source<'_>) -> Self {
-                    Self { #(#columns: Arbitrary::arbitrary(src)),* }
-                }
-            }
-        }
+        impls(
+            &ty,
+            quote! {
+                Ok(Self { #(#columns: Generate::generate(u, mode)?),* })
+            },
+        )
     });
+    let main = impls(
+        &name,
+        quote! {
+            #plain
+            #repairs
+            #lengths
+            #arrays
+            #pairs
+            Ok(Self { #(#constructed),* })
+        },
+    );
     quote! {
         #(#row_impls)*
-
-        impl Arbitrary for #name {
-            #[allow(non_snake_case, unused_mut, unused_variables)]
-            fn arbitrary(src: &mut Source<'_>) -> Self {
-                #plain
-                #repairs
-                #lengths
-                #arrays
-                #pairs
-                Self { #(#constructed),* }
-            }
-        }
+        #main
     }
 }
 
@@ -309,7 +355,7 @@ fn repair(lowered: &Lowered<'_>, rule: &Rule, all: &[Rule]) -> TokenStream {
             let first = ident(names[0]);
             quote! {
                 if !(#present) {
-                    #first = Some(Arbitrary::arbitrary(src));
+                    #first = Some(Generate::generate(u, mode)?);
                 }
             }
         }
@@ -317,10 +363,9 @@ fn repair(lowered: &Lowered<'_>, rule: &Rule, all: &[Rule]) -> TokenStream {
     }
 }
 
-/// The length a count has in a value that keeps the rules, where a rule
-/// gives one.
-fn consistent_len(def: &Def, count: &str, rules: &[Rule]) -> Option<TokenStream> {
-    let max_len = Literal::usize_unsuffixed(MAX_LEN);
+/// The length a count has in a valid value, where a rule gives one. `any`
+/// picks a length with no rule.
+fn valid_len(def: &Def, count: &str, rules: &[Rule], any: &TokenStream) -> Option<TokenStream> {
     for rule in rules {
         if let Rule::PresentTerms { extent, components } = rule
             && *extent == count
@@ -342,9 +387,9 @@ fn consistent_len(def: &Def, count: &str, rules: &[Rule]) -> Option<TokenStream>
     for rule in rules {
         match rule {
             Rule::ExtentRange { extent, min, max } if *extent == count => {
-                let span = Literal::usize_unsuffixed((*max - *min) as usize);
+                let span = Literal::u64_unsuffixed(*max - *min);
                 let min = Literal::usize_unsuffixed(*min as usize);
-                return Some(quote!(#min + src.len(#span)));
+                return Some(quote!(#min + len(u, #span)?));
             }
             Rule::NoModelNoParams {
                 model,
@@ -358,7 +403,7 @@ fn consistent_len(def: &Def, count: &str, rules: &[Rule]) -> Option<TokenStream>
                 let none = ident(&variant_name(none));
                 let model = ident(model);
                 return Some(quote! {
-                    if #model == #enum_id::#none { 0 } else { src.len(#max_len) }
+                    if #model == #enum_id::#none { 0 } else { #any }
                 });
             }
             _ => {}

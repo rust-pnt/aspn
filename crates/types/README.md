@@ -45,3 +45,20 @@ fn print(message: &Message) {
 
 Where an enum of the message defines a field, the entry has that definition:
 `term1` of a geodetic `measurement_position` is a `latitude` in `rad`.
+
+## Fuzzing and property tests
+
+With the `arbitrary` feature, every type implements `arbitrary::Arbitrary`. A
+value from it passes `Validate`, has no NaN or empty array in a present
+optional, and has no NUL in a string. `aspn::arbitrary::Unchecked<T>` gives
+values with any array lengths and no ICD rule applied, for testing that a
+reader refuses them.
+
+```rust
+use arbitrary::{Arbitrary, Unstructured};
+use aspn::{MeasurementImu, Validate};
+
+let bytes = [7; 256];
+let value = MeasurementImu::arbitrary(&mut Unstructured::new(&bytes)).unwrap();
+assert_eq!(value.validate(), Ok(()));
+```

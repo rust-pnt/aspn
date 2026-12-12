@@ -18,6 +18,9 @@
 //! With the `inspect` feature, the `inspect` module gives every field of a
 //! message with its ICD name, unit and description.
 //!
+//! With the `arbitrary` feature, every type implements `Arbitrary`; see the
+//! `arbitrary` module.
+//!
 //! The crate is `no_std` and needs `alloc`.
 //!
 //! Each major version tracks one ICD revision: [`ICD_VERSION`] at commit
@@ -37,6 +40,8 @@ extern crate std;
 mod generated {
     include!("generated.rs");
 }
+#[cfg(feature = "arbitrary")]
+pub mod arbitrary;
 mod envelope;
 #[cfg(feature = "inspect")]
 pub mod inspect;

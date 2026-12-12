@@ -24,7 +24,7 @@ graph TD
 
 | Crate | |
 |---|---|
-| [`aspn`](crates/types) | Message types. `no_std`, no dependencies. |
+| [`aspn`](crates/types) | Message types. `no_std`, no required dependencies. |
 | [`aspn-lcm`](crates/lcm) | LCM encoding and decoding, wire-compatible with the upstream `aspn23_lcm` bindings. |
 | [`aspn-icd`](crates/icd) | Parser for the ICD YAML, used by the code generator. |
 | [`aspn-gen`](crates/gen) | The code generator. Not published. |

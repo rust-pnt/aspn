@@ -35,8 +35,8 @@ fn main() -> Result<()> {
         render(codec::emit(&icd).context("aspn-lcm")?, &revision),
     )?;
     write(
-        &root.join("crates/lcm/tests/support/generated.rs"),
-        render(arbitrary::emit(&icd).context("aspn-lcm tests")?, &revision),
+        &root.join("crates/lcm/tests/support/definitions.rs"),
+        render(arbitrary::emit_listing(&icd), &revision),
     )
 }
 
